@@ -1,0 +1,19 @@
+What should we play tonight?
+
+A small web app for friends who can't agree on a game. Say how many you are and how long you have, then spin.
+
+What it does
+Only picks games that fit the number of players and the time you have
+Favourites are three times as likely to win
+"Not tonight" skips a game and spins again
+Copies a link with your whole list, so friends can add your games to theirs
+Saves your list in the browser
+Built with
+
+HTML, CSS and JavaScript. No frameworks and no backend.
+
+I built this while learning JavaScript.
+
+Run it
+
+Download the files and open index.html in a browser.

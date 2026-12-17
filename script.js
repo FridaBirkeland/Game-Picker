@@ -1,0 +1,462 @@
+// ============================================================
+// 1. SETTINGS
+// ============================================================
+const SAVE_NAME = "game-picker";
+const FAVOURITE_CHANCE = 3; // a favourite is 3 times as likely to win
+const SPIN_TIME = 4500;     // milliseconds
+const TILES_IN_REEL = 44;
+const WINNING_TILE = 38;    // which tile the reel stops on
+
+const COLORS = ["#7fd29a", "#f2b544", "#e98a6b", "#79c3d6", "#e9e2cf", "#cbd85f", "#eda0ae", "#9dbbee"];
+
+// Change these to the games you and your friends play
+const START_GAMES = [
+  { name: "Minecraft", min: 1, max: 8, minutes: 90, favourite: false },
+  { name: "Rocket League", min: 1, max: 4, minutes: 30, favourite: false },
+  { name: "Among Us", min: 4, max: 15, minutes: 30, favourite: false },
+  { name: "Valorant", min: 1, max: 5, minutes: 45, favourite: false },
+  { name: "CS2", min: 1, max: 5, minutes: 45, favourite: false },
+  { name: "It Takes Two", min: 2, max: 2, minutes: 120, favourite: false },
+  { name: "Lethal Company", min: 1, max: 4, minutes: 60, favourite: false },
+  { name: "Fortnite", min: 1, max: 4, minutes: 45, favourite: false },
+  { name: "Phasmophobia", min: 1, max: 4, minutes: 20, favourite: false },
+  { name: "Overwatch", min: 1, max: 5, minutes: 45, favourite: false },
+  { name: "League of Legends", min: 1, max: 5, minutes: 45, favourite: false },
+  { name: "Apex Legends", min: 1, max: 3, minutes: 30, favourite: false },
+  { name: "GTA Online", min: 1, max: 30, minutes: 90, favourite: false },
+  { name: "R.E.P.O.", min: 1, max: 6, minutes: 60, favourite: false },
+  { name: "PEAK", min: 1, max: 4, minutes: 60, favourite: false },
+  { name: "Stardew Valley", min: 1, max: 8, minutes: 90, favourite: false },
+  { name: "Gartic Phone", min: 4, max: 30, minutes: 30, favourite: false },
+];
+
+// ============================================================
+// 2. DATA: everything the app remembers
+// ============================================================
+let games = loadGames();
+let skipped = [];       // games someone said "not tonight" to
+let lastWinner = null;
+let spinning = false;
+let sharedGames = [];   // games from a link a friend sent
+
+// Saved lists and links can contain anything, so make sure a game is usable
+function cleanGame(raw) {
+  const limit = (value, low, high, backup) => {
+    const number = Math.round(Number(value)) || backup;
+    return Math.min(high, Math.max(low, number));
+  };
+  const min = limit(raw.min, 1, 99, 1);
+  return {
+    name: String(raw.name || "").trim().slice(0, 40),
+    min: min,
+    max: limit(raw.max ?? raw.maxPlayers, min, 99, 4),
+    minutes: limit(raw.minutes, 5, 600, 60),
+    favourite: raw.favourite === true,
+  };
+}
+
+function cleanList(list) {
+  return list.slice(0, 100).map(cleanGame).filter((game) => game.name !== "");
+}
+
+function loadGames() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SAVE_NAME));
+    return cleanList(saved || START_GAMES);
+  } catch (error) {
+    return cleanList(START_GAMES);
+  }
+}
+
+function saveGames() {
+  try {
+    localStorage.setItem(SAVE_NAME, JSON.stringify(games));
+  } catch (error) {
+    console.warn("Could not save your games", error);
+  }
+}
+
+// ============================================================
+// 3. FIND THINGS ON THE PAGE
+// ============================================================
+const find = (id) => document.getElementById(id);
+
+const players = find("players");
+const reel = document.querySelector(".reel");
+const strip = find("strip");
+const winnerText = find("winner");
+const infoText = find("info");
+const spinButton = find("spin");
+const skipButton = find("skip");
+const list = find("list");
+const newName = find("newName");
+const newMin = find("newMin");
+const newMax = find("newMax");
+const newMinutes = find("newMinutes");
+const toast = find("toast");
+
+// ============================================================
+// 4. RULES: which games can win?
+// ============================================================
+function playerCount() {
+  return Math.max(1, Number(players.value) || 1);
+}
+
+function timeLimit() {
+  return Number(document.querySelector('input[name="time"]:checked').value);
+}
+
+// Enough room for everyone, enough people to play, and short enough
+function fits(game) {
+  return game.max >= playerCount() && game.min <= playerCount() && game.minutes <= timeLimit();
+}
+
+function possibleGames() {
+  return games.filter((game) => fits(game) && !skipped.includes(game));
+}
+
+function randomFrom(array) {
+  return array[Math.floor(Math.random() * array.length)];
+}
+
+// Like a raffle: every game gets 1 ticket, favourites get more
+function chooseWinner() {
+  let options = possibleGames();
+  if (options.length > 1) {
+    options = options.filter((game) => game !== lastWinner);
+  }
+  const tickets = [];
+  for (const game of options) {
+    const amount = game.favourite ? FAVOURITE_CHANCE : 1;
+    for (let i = 0; i < amount; i++) {
+      tickets.push(game);
+    }
+  }
+  return randomFrom(tickets);
+}
+
+// ============================================================
+// 5. DRAWING
+// ============================================================
+function make(tag, className, text = "") {
+  const element = document.createElement(tag);
+  element.className = className;
+  element.textContent = text;
+  return element;
+}
+
+// Go through the colours in order, and start again when they run out
+function colorOf(game) {
+  return COLORS[games.indexOf(game) % COLORS.length];
+}
+
+function describe(game) {
+  const people = game.min === game.max ? game.max : game.min + "-" + game.max;
+  return people + (game.max === 1 ? " player, " : " players, ") + game.minutes + " min";
+}
+
+function makeTile(game) {
+  const tile = make("div", "tile", game.name);
+  tile.style.background = colorOf(game);
+  return tile;
+}
+
+// How far to move the strip so that a tile is under the marker
+function positionOf(tileNumber) {
+  const style = getComputedStyle(document.documentElement);
+  const tile = parseFloat(style.getPropertyValue("--tile"));
+  const gap = parseFloat(style.getPropertyValue("--gap"));
+  return -(tileNumber * (tile + gap) + tile / 2);
+}
+
+function moveStrip(x) {
+  strip.style.transform = "translateX(" + x + "px)";
+}
+
+// Fill the reel with games before anyone has pressed Spin
+function drawWaitingReel() {
+  const options = possibleGames();
+  reel.classList.remove("done");
+  strip.replaceChildren();
+  for (let i = 0; i < 24 && options.length > 0; i++) {
+    strip.append(makeTile(options[i % options.length]));
+  }
+  moveStrip(positionOf(12));
+
+  if (games.length === 0) {
+    winnerText.textContent = "No games yet";
+    infoText.textContent = "Add your first one below.";
+  } else if (options.length === 0) {
+    winnerText.textContent = "Nothing fits";
+    infoText.textContent = skipped.some(fits)
+      ? "You've skipped everything that fits. Bring one back below."
+      : "Try more time or a different number of players.";
+  } else {
+    winnerText.textContent = "Ready when you are";
+    infoText.textContent = options.length === 1 ? "1 game fits tonight." : options.length + " games fit tonight.";
+  }
+  spinButton.textContent = "Spin";
+  spinButton.disabled = options.length === 0;
+  skipButton.hidden = true;
+}
+
+function makeRow(game) {
+  const isSkipped = skipped.includes(game);
+  const row = make("li", fits(game) && !isSkipped ? "" : "no-match");
+
+  const swatch = make("div", "swatch");
+  swatch.style.background = colorOf(game);
+
+  const details = make("div", "details");
+  details.append(make("strong", "", game.name), make("span", "", describe(game) + (isSkipped ? ", not tonight" : "")));
+
+  const star = make("button", "star", game.favourite ? "★" : "☆");
+  star.title = "Favourites win more often";
+  star.setAttribute("aria-label", "Favourite " + game.name);
+  star.setAttribute("aria-pressed", game.favourite);
+  star.addEventListener("click", () => toggleFavourite(game));
+
+  const last = make("button", isSkipped ? "plain" : "remove", isSkipped ? "Bring back" : "Remove");
+  last.setAttribute("aria-label", last.textContent + " " + game.name);
+  last.addEventListener("click", () => (isSkipped ? bringBack(game) : removeGame(game)));
+
+  row.append(swatch, details, star, last);
+  return row;
+}
+
+function drawList() {
+  list.replaceChildren(...games.map(makeRow));
+  find("count").textContent = possibleGames().length + " of " + games.length + " fit tonight";
+  find("share").disabled = games.length === 0;
+}
+
+// Everything that changes the games or the choices ends here
+function update() {
+  saveGames();
+  drawList();
+  drawWaitingReel();
+}
+
+// ============================================================
+// 6. THE SPIN
+// ============================================================
+async function spin() {
+  if (spinning || possibleGames().length === 0) {
+    return;
+  }
+  const winner = chooseWinner();
+  const options = possibleGames();
+  setSpinning(true);
+
+  // Fill the reel with random games, and put the winner where it will stop
+  reel.classList.remove("done");
+  const tiles = [];
+  for (let i = 0; i < TILES_IN_REEL; i++) {
+    tiles.push(makeTile(i === WINNING_TILE ? winner : randomFrom(options)));
+  }
+  strip.replaceChildren(...tiles);
+
+  // Stop a little off centre, so it feels like it could have gone either way
+  const stop = positionOf(WINNING_TILE) + (Math.random() - 0.5) * 110;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  if (!calm) {
+    const animation = strip.animate(
+      [{ transform: "translateX(" + positionOf(3) + "px)" }, { transform: "translateX(" + stop + "px)" }],
+      { duration: SPIN_TIME, easing: "cubic-bezier(0.1, 0.75, 0.12, 1)", fill: "forwards" }
+    );
+    await animation.finished;
+    animation.cancel();
+  }
+  moveStrip(stop);
+
+  tiles[WINNING_TILE].classList.add("won");
+  reel.classList.add("done");
+  lastWinner = winner;
+  setSpinning(false);
+  winnerText.textContent = winner.name;
+  infoText.textContent = describe(winner);
+  spinButton.textContent = "Spin again";
+  skipButton.hidden = false;
+}
+
+// Nothing can be changed while the reel is moving
+function setSpinning(value) {
+  spinning = value;
+  for (const element of document.querySelectorAll("button, input")) {
+    element.disabled = value;
+  }
+  if (value) {
+    winnerText.textContent = "Spinning...";
+    infoText.textContent = "No take-backs.";
+    skipButton.hidden = true;
+  } else {
+    spinButton.focus({ preventScroll: true });
+  }
+}
+
+// ============================================================
+// 7. CHANGING THE LIST
+// ============================================================
+function skipWinner() {
+  skipped.push(lastWinner);
+  update();
+  spin();
+}
+
+function bringBack(game) {
+  skipped = skipped.filter((other) => other !== game);
+  update();
+}
+
+function toggleFavourite(game) {
+  game.favourite = !game.favourite;
+  saveGames();
+  drawList();
+  // The row was redrawn, so put the keyboard focus back on its star
+  list.children[games.indexOf(game)].querySelector(".star").focus();
+}
+
+function removeGame(game) {
+  const place = games.indexOf(game);
+  games.splice(place, 1);
+  update();
+  showToast("Removed " + game.name, () => {
+    games.splice(place, 0, game);
+    update();
+  });
+}
+
+function hasGame(name) {
+  return games.some((game) => game.name.toLowerCase() === name.toLowerCase());
+}
+
+function addGame(event) {
+  event.preventDefault(); // stops the page from reloading
+  const game = cleanGame({
+    name: newName.value,
+    min: newMin.value,
+    max: newMax.value,
+    minutes: newMinutes.value,
+  });
+  if (game.name === "") {
+    return;
+  }
+  if (hasGame(game.name)) {
+    showToast(game.name + " is already on the list");
+    return;
+  }
+  games.push(game);
+  update();
+  showToast("Added " + game.name);
+  newName.value = "";
+  newName.focus();
+}
+
+// Max players can't be lower than min players
+function checkPlayers() {
+  const wrong = Number(newMax.value) < Number(newMin.value);
+  newMax.setCustomValidity(wrong ? "Max players must be at least min players." : "");
+}
+
+// ============================================================
+// 8. SHARING: the whole list is packed into the link
+// ============================================================
+function makeLink() {
+  const small = games.map((game) => [game.name, game.min, game.max, game.minutes]);
+  return location.href.split("#")[0] + "#list=" + encodeURIComponent(JSON.stringify(small));
+}
+
+async function shareList() {
+  const link = makeLink();
+  try {
+    await navigator.clipboard.writeText(link);
+    showToast("Link copied. Send it to your friends!");
+  } catch (error) {
+    prompt("Copy this link:", link);
+  }
+}
+
+// Did someone open a link with a list in it?
+function readLink() {
+  if (!location.hash.startsWith("#list=")) {
+    return;
+  }
+  try {
+    const small = JSON.parse(decodeURIComponent(location.hash.slice(6)));
+    const all = cleanList(small.map(([name, min, max, minutes]) => ({ name, min, max, minutes })));
+    sharedGames = all.filter((game) => !hasGame(game.name));
+  } catch (error) {
+    showToast("That link didn't work. Ask for a new one.");
+    closeShared();
+    return;
+  }
+  if (sharedGames.length === 0) {
+    showToast("You already have every game from that link");
+    closeShared();
+    return;
+  }
+  const amount = sharedGames.length === 1 ? "1 game" : sharedGames.length + " games";
+  find("sharedText").textContent = "A friend shared a list with " + amount + " you don't have.";
+  find("shared").hidden = false;
+}
+
+function addShared() {
+  for (const game of sharedGames) {
+    if (!hasGame(game.name)) {
+      games.push(game);
+    }
+  }
+  closeShared();
+  update();
+  showToast("Added your friend's games");
+}
+
+function closeShared() {
+  sharedGames = [];
+  find("shared").hidden = true;
+  history.replaceState(null, "", location.href.split("#")[0]);
+}
+
+// ============================================================
+// 9. SMALL MESSAGES
+// ============================================================
+let toastTimer;
+
+function showToast(text, undoAction) {
+  find("toastText").textContent = text;
+  find("undo").hidden = !undoAction;
+  find("undo").onclick = () => {
+    undoAction();
+    toast.hidden = true;
+  };
+  toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (toast.hidden = true), 6000);
+}
+
+// ============================================================
+// 10. START
+// ============================================================
+function changePlayers(amount) {
+  players.value = Math.min(99, Math.max(1, playerCount() + amount));
+  update();
+}
+
+find("fewer").addEventListener("click", () => changePlayers(-1));
+find("more").addEventListener("click", () => changePlayers(1));
+players.addEventListener("input", update);
+players.addEventListener("change", () => changePlayers(0));
+document.querySelector(".times").addEventListener("change", update);
+spinButton.addEventListener("click", spin);
+skipButton.addEventListener("click", skipWinner);
+find("form").addEventListener("submit", addGame);
+newMin.addEventListener("input", checkPlayers);
+newMax.addEventListener("input", checkPlayers);
+find("share").addEventListener("click", shareList);
+find("addShared").addEventListener("click", addShared);
+find("ignoreShared").addEventListener("click", closeShared);
+window.addEventListener("hashchange", readLink);
+
+update();
+readLink();

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>What should we play tonight?</title>
+  <meta name="description" content="Can't agree on a game? Say how many you are and how long you have, and let the spin decide.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2312382a'/%3E%3Cpath d='M12 8l12 8-12 8z' fill='%237fd29a'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<section class="picker">
+  <div class="wrap">
+    <h1>What should we play tonight?</h1>
+
+    <div class="choices">
+      <div class="choice">
+        <label for="players">Players</label>
+        <div class="stepper">
+          <button type="button" id="fewer" aria-label="Fewer players">−</button>
+          <input id="players" type="number" min="1" max="99" value="4">
+          <button type="button" id="more" aria-label="More players">+</button>
+        </div>
+      </div>
+
+      <fieldset class="choice">
+        <legend>Time</legend>
+        <div class="times">
+          <label><input type="radio" name="time" value="30"><span>30 min</span></label>
+          <label><input type="radio" name="time" value="60"><span>1 hour</span></label>
+          <label><input type="radio" name="time" value="120" checked><span>2 hours</span></label>
+          <label><input type="radio" name="time" value="9999"><span>All night</span></label>
+        </div>
+      </fieldset>
+    </div>
+  </div>
+
+  <div class="reel" aria-hidden="true">
+    <div id="strip" class="strip"></div>
+  </div>
+
+  <div class="wrap result">
+    <div role="status">
+      <p id="winner"></p>
+      <p id="info"></p>
+    </div>
+    <div class="actions">
+      <button type="button" id="spin" class="main">Spin</button>
+      <button type="button" id="skip" class="outline" hidden>Not tonight</button>
+    </div>
+  </div>
+</section>
+
+<main class="wrap library">
+  <div id="shared" class="shared" hidden>
+    <p id="sharedText"></p>
+    <button type="button" id="addShared" class="dark">Add to my games</button>
+    <button type="button" id="ignoreShared" class="plain">Ignore</button>
+  </div>
+
+  <div class="library-top">
+    <div>
+      <h2>Our games</h2>
+      <p id="count"></p>
+    </div>
+    <button type="button" id="share" class="dark">Copy link to this list</button>
+  </div>
+
+  <ul id="list"></ul>
+
+  <h2>Add a game</h2>
+  <form id="form">
+    <label class="wide">Name <input id="newName" required maxlength="40" autocomplete="off"></label>
+    <label>Min players <input id="newMin" type="number" min="1" max="99" value="1" required></label>
+    <label>Max players <input id="newMax" type="number" min="1" max="99" value="4" required></label>
+    <label>Minutes <input id="newMinutes" type="number" min="5" max="600" value="60" required></label>
+    <button class="dark">Add game</button>
+  </form>
+</main>
+
+<div id="toast" class="toast" role="status" hidden>
+  <span id="toastText"></span>
+  <button type="button" id="undo">Undo</button>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
