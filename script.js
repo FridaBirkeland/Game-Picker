@@ -52,6 +52,7 @@ function cleanGame(raw) {
     max: limit(raw.max ?? raw.maxPlayers, min, 99, 4),
     minutes: limit(raw.minutes, 5, 600, 60),
     favourite: raw.favourite === true,
+    wins: limit(raw.wins, 0, 99999, 0),
   };
 }
 
@@ -207,8 +208,14 @@ function makeRow(game) {
   const swatch = make("div", "swatch");
   swatch.style.background = colorOf(game);
 
+  // "1 time" but "2 times"
+  let word = "times";
+  if (game.wins === 1) {
+    word = "time";
+  }
+
   const details = make("div", "details");
-  details.append(make("strong", "", game.name), make("span", "", describe(game) + (isSkipped ? ", not tonight" : "")));
+  details.append(make("strong", "", game.name), make("span", "", describe(game) + ", won " + game.wins + " " + word + (isSkipped ? ", not tonight" : "")));
 
   const star = make("button", "star", game.favourite ? "★" : "☆");
   star.title = "Favourites win more often";
@@ -273,6 +280,9 @@ async function spin() {
   tiles[WINNING_TILE].classList.add("won");
   reel.classList.add("done");
   lastWinner = winner;
+  winner.wins = winner.wins + 1;
+  saveGames();
+  drawList();
   setSpinning(false);
   winnerText.textContent = winner.name;
   infoText.textContent = describe(winner);
