@@ -146,9 +146,19 @@ function make(tag, className, text = "") {
   return element;
 }
 
-// Go through the colours in order, and start again when they run out
+// Turn a name into a number. The same name always gives the same number
+function numberFromName(name) {
+  let total = 0;
+  for (let i = 0; i < name.length; i++) {
+    total = total * 31 + name.charCodeAt(i);
+    total = total % 1000000; // keeps the number from growing too big
+  }
+  return total;
+}
+
+// The same name always gets the same colour, even if the list changes
 function colorOf(game) {
-  return COLORS[games.indexOf(game) % COLORS.length];
+  return COLORS[numberFromName(game.name.toLowerCase()) % COLORS.length];
 }
 
 function describe(game) {
@@ -158,7 +168,12 @@ function describe(game) {
 
 function makeTile(game) {
   const tile = make("div", "tile", game.name);
-  tile.style.background = colorOf(game);
+  tile.style.backgroundColor = colorOf(game);
+  const image = images[game.name.toLowerCase()];
+  if (image) {
+    tile.style.backgroundImage = 'url("' + image + '")';
+    tile.classList.add("has-image");
+  }
   return tile;
 }
 
@@ -242,6 +257,75 @@ function update() {
   saveGames();
   drawList();
   drawWaitingReel();
+  loadMissingImages();
+}
+
+// ============================================================
+// 5b. PICTURES from the RAWG games database
+// ============================================================
+const RAWG_KEY = "7ce62d74418b4fb1b70db6fe54fc47c2";
+const IMAGE_SAVE_NAME = "game-picker-images";
+let images = loadImages(); // { "minecraft": "https://...jpg", "my own game": null }
+let loadingImages = false;
+
+function loadImages() {
+  try {
+    return JSON.parse(localStorage.getItem(IMAGE_SAVE_NAME)) || {};
+  } catch (error) {
+    return {};
+  }
+}
+
+function saveImages() {
+  try {
+    localStorage.setItem(IMAGE_SAVE_NAME, JSON.stringify(images));
+  } catch (error) {
+    console.warn("Could not save the pictures", error);
+  }
+}
+
+// Ask RAWG for the best match, and return its picture (or null if there is none)
+async function fetchImage(name) {
+  const url = "https://api.rawg.io/api/games?key=" + RAWG_KEY + "&page_size=1&search=" + encodeURIComponent(name);
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error("RAWG answered with status " + response.status);
+  }
+  const data = await response.json();
+  const best = data.results[0];
+  return best && best.background_image ? best.background_image : null;
+}
+
+// Look up every game we don't have a picture for yet, one at a time
+async function loadMissingImages() {
+  if (loadingImages || RAWG_KEY ===  "PASTE_YOUR_KEY_HERE") {
+    return;
+  }
+  loadingImages = true;
+  let foundSomething = false;
+
+  for (const game of games) {
+    const key = game.name.toLowerCase();
+    if (key in images) {
+      continue; // already looked up, even if no picture was found
+    }
+    try {
+      images[key] = await fetchImage(game.name);
+      foundSomething = true;
+    } catch (error) {
+      console.warn("Could not get a picture for " + game.name, error);
+      break; // no internet or a bad key: stop and try again next time
+    }
+  }
+
+  loadingImages = false;
+  if (foundSomething) {
+    saveImages();
+    // Only redraw the reel if it isn't spinning or showing a winner
+    if (!spinning && !reel.classList.contains("done")) {
+      drawWaitingReel();
+    }
+  }
 }
 
 // ============================================================
