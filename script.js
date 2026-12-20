@@ -15,7 +15,7 @@ const START_GAMES = [
   { name: "Rocket League", min: 1, max: 4, minutes: 30, favourite: false },
   { name: "Among Us", min: 4, max: 15, minutes: 30, favourite: false },
   { name: "Valorant", min: 1, max: 5, minutes: 45, favourite: false },
-  { name: "Counter-Strike 2", min: 1, max: 5, minutes: 45, favourite: false },
+  { name: "CS2", min: 1, max: 5, minutes: 45, favourite: false },
   { name: "It Takes Two", min: 2, max: 2, minutes: 120, favourite: false },
   { name: "Lethal Company", min: 1, max: 4, minutes: 60, favourite: false },
   { name: "Fortnite", min: 1, max: 4, minutes: 45, favourite: false },
@@ -162,9 +162,17 @@ function saveImages() {
   }
 }
 
+// Short names people use, and the full name RAWG knows the game by
+const NICKNAMES = {
+  "cs2": "Counter-Strike 2",
+  "lol": "League of Legends",
+  "gta online": "Grand Theft Auto V",
+};
+
 // Ask RAWG for the best match, and return its picture (or null if there is none)
 async function fetchImage(name) {
-  const url = "https://api.rawg.io/api/games?key=" + RAWG_KEY + "&page_size=5&search_precise=true&search=" + encodeURIComponent(name);
+  const search = NICKNAMES[name.toLowerCase()] || name;
+  const url = "https://api.rawg.io/api/games?key=" + RAWG_KEY + "&page_size=5&search_precise=true&search=" + encodeURIComponent(search);
   const response = await fetch(url);
   if (!response.ok) {
     throw new Error("RAWG answered with status " + response.status);
@@ -174,7 +182,7 @@ async function fetchImage(name) {
   // "R.E.P.O." and "repo" both become "repo"
   const simple = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
   const withPicture = data.results.filter((game) => game.background_image);
-  const exact = withPicture.find((game) => simple(game.name) === simple(name));
+  const exact = withPicture.find((game) => simple(game.name) === simple(search));
   const best = exact || withPicture[0];
   return best ? best.background_image : null;
 }
