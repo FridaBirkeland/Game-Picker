@@ -286,45 +286,46 @@ function saveImages() {
 
 // Ask RAWG for the best match, and return its picture (or null if there is none)
 async function fetchImage(name) {
-  const url = "https://api.rawg.io/api/games?key=" + RAWG_KEY + "&page_size=1&search=" + encodeURIComponent(name);
+  const url = "https://api.rawg.io/api/games?key=" + RAWG_KEY + "&page_size=5&search_precise=true&search=" + encodeURIComponent(name);
   const response = await fetch(url);
   if (!response.ok) {
     throw new Error("RAWG answered with status " + response.status);
   }
   const data = await response.json();
-  const best = data.results[0];
-  return best && best.background_image ? best.background_image : null;
+
+  // "R.E.P.O." and "repo" both become "repo"
+  const simple = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const withPicture = data.results.filter((game) => game.background_image);
+  const exact = withPicture.find((game) => simple(game.name) === simple(name));
+  const best = exact || withPicture[0];
+  return best ? best.background_image : null;
 }
 
-// Look up every game we don't have a picture for yet, one at a time
+// Look up every game we don't have a picture for yet, all at the same time
 async function loadMissingImages() {
-  if (loadingImages || RAWG_KEY ===  "PASTE_YOUR_KEY_HERE") {
+  if (loadingImages || RAWG_KEY === "PASTE_YOUR_KEY_HERE") {
+    return;
+  }
+  const missing = games.filter((game) => !(game.name.toLowerCase() in images));
+  if (missing.length === 0) {
     return;
   }
   loadingImages = true;
-  let foundSomething = false;
 
-  for (const game of games) {
-    const key = game.name.toLowerCase();
-    if (key in images) {
-      continue; // already looked up, even if no picture was found
-    }
+  // Start every lookup at once, then wait until all of them are done
+  await Promise.all(missing.map(async (game) => {
     try {
-      images[key] = await fetchImage(game.name);
-      foundSomething = true;
+      images[game.name.toLowerCase()] = await fetchImage(game.name);
     } catch (error) {
       console.warn("Could not get a picture for " + game.name, error);
-      break; // no internet or a bad key: stop and try again next time
     }
-  }
+  }));
 
   loadingImages = false;
-  if (foundSomething) {
-    saveImages();
-    // Only redraw the reel if it isn't spinning or showing a winner
-    if (!spinning && !reel.classList.contains("done")) {
-      drawWaitingReel();
-    }
+  saveImages();
+  // Only redraw the reel if it isn't spinning or showing a winner
+  if (!spinning && !reel.classList.contains("done")) {
+    drawWaitingReel();
   }
 }
 
