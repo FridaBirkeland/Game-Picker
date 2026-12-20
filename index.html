@@ -31,6 +31,10 @@
           <label><input type="radio" name="time" value="60"><span>1 hour</span></label>
           <label><input type="radio" name="time" value="120" checked><span>2 hours</span></label>
           <label><input type="radio" name="time" value="9999"><span>All night</span></label>
+          <label class="custom">
+  <input type="radio" name="time" id="customTime" value="45" aria-label="Custom time">
+  <span><input id="customMinutes" type="number" min="5" max="600" value="Custom" aria-label="Custom time in minutes"> min</span>
+</label>
         </div>
       </fieldset>
     </div>
@@ -59,6 +63,15 @@
     <button type="button" id="ignoreShared" class="plain">Ignore</button>
   </div>
 
+    <h2>Add a game</h2>
+  <form id="form">
+    <label class="wide">Name <input id="newName" required maxlength="40" autocomplete="off"></label>
+    <label>Min players <input id="newMin" type="number" min="1" max="99" value="1" required></label>
+    <label>Max players <input id="newMax" type="number" min="1" max="99" value="4" required></label>
+    <label>Minutes <input id="newMinutes" type="number" min="5" max="600" value="60" required></label>
+    <button class="dark">Add game</button>
+  </form>
+
   <div class="library-top">
     <div>
       <h2>Our games</h2>
@@ -69,14 +82,6 @@
 
   <ul id="list"></ul>
 
-  <h2>Add a game</h2>
-  <form id="form">
-    <label class="wide">Name <input id="newName" required maxlength="40" autocomplete="off"></label>
-    <label>Min players <input id="newMin" type="number" min="1" max="99" value="1" required></label>
-    <label>Max players <input id="newMax" type="number" min="1" max="99" value="4" required></label>
-    <label>Minutes <input id="newMinutes" type="number" min="5" max="600" value="60" required></label>
-    <button class="dark">Add game</button>
-  </form>
 </main>
 
 <div id="toast" class="toast" role="status" hidden>

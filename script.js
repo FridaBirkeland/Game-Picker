@@ -15,7 +15,7 @@ const START_GAMES = [
   { name: "Rocket League", min: 1, max: 4, minutes: 30, favourite: false },
   { name: "Among Us", min: 4, max: 15, minutes: 30, favourite: false },
   { name: "Valorant", min: 1, max: 5, minutes: 45, favourite: false },
-  { name: "CS2", min: 1, max: 5, minutes: 45, favourite: false },
+  { name: "Counter-Strike 2", min: 1, max: 5, minutes: 45, favourite: false },
   { name: "It Takes Two", min: 2, max: 2, minutes: 120, favourite: false },
   { name: "Lethal Company", min: 1, max: 4, minutes: 60, favourite: false },
   { name: "Fortnite", min: 1, max: 4, minutes: 45, favourite: false },
@@ -95,6 +95,8 @@ const newMin = find("newMin");
 const newMax = find("newMax");
 const newMinutes = find("newMinutes");
 const toast = find("toast");
+const customTime = find("customTime");
+const customMinutes = find("customMinutes");
 
 // ============================================================
 // 4. RULES: which games can win?
@@ -137,6 +139,81 @@ function chooseWinner() {
 }
 
 // ============================================================
+// 4b. PICTURES from the RAWG games database
+// ============================================================
+const RAWG_KEY = "7ce62d74418b4fb1b70db6fe54fc47c2";
+const IMAGE_SAVE_NAME = "game-picker-images";
+let images = loadImages(); // { "minecraft": "https://...jpg", "my own game": null }
+let loadingImages = false;
+
+function loadImages() {
+  try {
+    return JSON.parse(localStorage.getItem(IMAGE_SAVE_NAME)) || {};
+  } catch (error) {
+    return {};
+  }
+}
+
+function saveImages() {
+  try {
+    localStorage.setItem(IMAGE_SAVE_NAME, JSON.stringify(images));
+  } catch (error) {
+    console.warn("Could not save the pictures", error);
+  }
+}
+
+// Ask RAWG for the best match, and return its picture (or null if there is none)
+async function fetchImage(name) {
+  const url = "https://api.rawg.io/api/games?key=" + RAWG_KEY + "&page_size=5&search_precise=true&search=" + encodeURIComponent(name);
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error("RAWG answered with status " + response.status);
+  }
+  const data = await response.json();
+
+  // "R.E.P.O." and "repo" both become "repo"
+  const simple = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const withPicture = data.results.filter((game) => game.background_image);
+  const exact = withPicture.find((game) => simple(game.name) === simple(name));
+  const best = exact || withPicture[0];
+  return best ? best.background_image : null;
+}
+
+// Look up every game we don't have a picture for yet, all at the same time
+async function loadMissingImages() {
+  if (loadingImages || RAWG_KEY === "PASTE_YOUR_KEY_HERE") {
+    return;
+  }
+  const missing = games.filter((game) => !(game.name.toLowerCase() in images));
+  if (missing.length === 0) {
+    return;
+  }
+  loadingImages = true;
+
+  // Start every lookup at once, then wait until all of them are done
+  await Promise.all(missing.map(async (game) => {
+    try {
+      images[game.name.toLowerCase()] = await fetchImage(game.name);
+    } catch (error) {
+      console.warn("Could not get a picture for " + game.name, error);
+    }
+  }));
+
+  loadingImages = false;
+  saveImages();
+  // Only redraw the reel if it isn't spinning or showing a winner
+  if (!spinning && !reel.classList.contains("done")) {
+    drawWaitingReel();
+  }
+
+  // Someone may have added a game while we were busy: look that one up too
+  const addedMeanwhile = games.some((game) => !(game.name.toLowerCase() in images) && !missing.includes(game));
+  if (addedMeanwhile) {
+    loadMissingImages();
+  }
+}
+
+// ============================================================
 // 5. DRAWING
 // ============================================================
 function make(tag, className, text = "") {
@@ -169,6 +246,13 @@ function describe(game) {
 function makeTile(game) {
   const tile = make("div", "tile", game.name);
   tile.style.backgroundColor = colorOf(game);
+
+  // Long words like "Phasmophobia" don't fit at full size
+  const longestWord = Math.max(...game.name.split(" ").map((word) => word.length));
+  if (longestWord > 10) {
+    tile.classList.add("long-name");
+  }
+
   const image = images[game.name.toLowerCase()];
   if (image) {
     tile.style.backgroundImage = 'url("' + image + '")';
@@ -258,75 +342,6 @@ function update() {
   drawList();
   drawWaitingReel();
   loadMissingImages();
-}
-
-// ============================================================
-// 5b. PICTURES from the RAWG games database
-// ============================================================
-const RAWG_KEY = "7ce62d74418b4fb1b70db6fe54fc47c2";
-const IMAGE_SAVE_NAME = "game-picker-images";
-let images = loadImages(); // { "minecraft": "https://...jpg", "my own game": null }
-let loadingImages = false;
-
-function loadImages() {
-  try {
-    return JSON.parse(localStorage.getItem(IMAGE_SAVE_NAME)) || {};
-  } catch (error) {
-    return {};
-  }
-}
-
-function saveImages() {
-  try {
-    localStorage.setItem(IMAGE_SAVE_NAME, JSON.stringify(images));
-  } catch (error) {
-    console.warn("Could not save the pictures", error);
-  }
-}
-
-// Ask RAWG for the best match, and return its picture (or null if there is none)
-async function fetchImage(name) {
-  const url = "https://api.rawg.io/api/games?key=" + RAWG_KEY + "&page_size=5&search_precise=true&search=" + encodeURIComponent(name);
-  const response = await fetch(url);
-  if (!response.ok) {
-    throw new Error("RAWG answered with status " + response.status);
-  }
-  const data = await response.json();
-
-  // "R.E.P.O." and "repo" both become "repo"
-  const simple = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
-  const withPicture = data.results.filter((game) => game.background_image);
-  const exact = withPicture.find((game) => simple(game.name) === simple(name));
-  const best = exact || withPicture[0];
-  return best ? best.background_image : null;
-}
-
-// Look up every game we don't have a picture for yet, all at the same time
-async function loadMissingImages() {
-  if (loadingImages || RAWG_KEY === "PASTE_YOUR_KEY_HERE") {
-    return;
-  }
-  const missing = games.filter((game) => !(game.name.toLowerCase() in images));
-  if (missing.length === 0) {
-    return;
-  }
-  loadingImages = true;
-
-  // Start every lookup at once, then wait until all of them are done
-  await Promise.all(missing.map(async (game) => {
-    try {
-      images[game.name.toLowerCase()] = await fetchImage(game.name);
-    } catch (error) {
-      console.warn("Could not get a picture for " + game.name, error);
-    }
-  }));
-
-  loadingImages = false;
-  saveImages();
-  // Only redraw the reel if it isn't spinning or showing a winner
-  if (!spinning && !reel.classList.contains("done")) {
-    drawWaitingReel();
-  }
 }
 
 // ============================================================
@@ -441,7 +456,7 @@ function addGame(event) {
     showToast(game.name + " is already on the list");
     return;
   }
-  games.push(game);
+  games.unshift(game);
   update();
   showToast("Added " + game.name);
   newName.value = "";
@@ -533,6 +548,14 @@ function showToast(text, undoAction) {
 // ============================================================
 // 10. START
 // ============================================================
+// Custom time: typing in the box picks it and sets how many minutes it means
+function useCustomTime() {
+  const minutes = Math.min(600, Math.max(5, Math.round(Number(customMinutes.value)) || 45));
+  customTime.value = minutes;
+  customTime.checked = true;
+  update();
+}
+
 function changePlayers(amount) {
   players.value = Math.min(99, Math.max(1, playerCount() + amount));
   update();
@@ -552,6 +575,9 @@ find("share").addEventListener("click", shareList);
 find("addShared").addEventListener("click", addShared);
 find("ignoreShared").addEventListener("click", closeShared);
 window.addEventListener("hashchange", readLink);
+customMinutes.addEventListener("focus", useCustomTime);
+customMinutes.addEventListener("input", useCustomTime);
+customMinutes.addEventListener("change", () => (customMinutes.value = customTime.value));
 
 update();
 readLink();

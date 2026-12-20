@@ -19,12 +19,19 @@ body { margin: 0; background: var(--pale); color: var(--ink); font: 17px/1.5 sys
 h1, h2, p { margin: 0; }
 h1 { font-size: clamp(34px, 6.5vw, 64px); font-weight: 800; line-height: 1.05; letter-spacing: -0.03em; text-wrap: balance; }
 h2 { font-size: 26px; line-height: 1.2; }
+a { color: inherit; }
 
 /* ---------- Buttons and fields ---------- */
 button, input { font: inherit; border-radius: 8px; height: 48px; }
 button { border: 0; padding: 0 18px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 input { border: 1px solid #7d9387; background: white; color: var(--ink); padding: 0 14px; width: 100%; }
 :focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+/* Hide the little up/down arrows in number boxes that are styled by hand */
+.stepper input,
+.times .custom input { appearance: textfield; -moz-appearance: textfield; }
+.stepper input::-webkit-inner-spin-button,
+.times .custom input::-webkit-inner-spin-button { appearance: none; }
 
 .main { background: var(--light); color: #0d271d; font-size: 20px; height: 60px; padding: 0 44px; }
 .main:hover { background: #a0e2b5; }
@@ -45,9 +52,10 @@ input { border: 1px solid #7d9387; background: white; color: var(--ink); padding
 .stepper { display: flex; background: var(--mid); border-radius: 8px; }
 .stepper button { background: transparent; color: white; font-size: 24px; width: 52px; padding: 0; }
 .stepper button:hover { background: #2a6b52; }
-.stepper input { width: 56px; padding: 0; text-align: center; font-weight: 700; font-size: 20px; background: transparent; color: white; border: 0; appearance: textfield; -moz-appearance: textfield; }
-.stepper input::-webkit-inner-spin-button { appearance: none; }
+.stepper input { width: 56px; padding: 0; text-align: center; font-weight: 700; font-size: 20px; background: transparent; color: white; border: 0; }
 
+/* The radio buttons are invisible and lie on top of their label,
+   so the <span> next to each one is what you see */
 .times { display: flex; background: var(--mid); border-radius: 8px; }
 .times label { position: relative; cursor: pointer; }
 .times input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
@@ -56,6 +64,17 @@ input { border: 1px solid #7d9387; background: white; color: var(--ink); padding
 .times input:checked + span { background: var(--light); color: #0d271d; }
 .times input:focus-visible + span { outline: 3px solid var(--gold); outline-offset: 2px; }
 
+/* Custom time: the number box sits inside the last button */
+.times .custom span { grid-auto-flow: column; gap: 4px; }
+.times .custom input[type="number"] {
+  position: relative; z-index: 1; /* on top of the invisible radio, so you can click into it */
+  inset: auto; opacity: 1;
+  width: 3ch; height: auto; padding: 0;
+  border: 0; border-bottom: 2px dashed currentColor; border-radius: 0;
+  background: transparent; color: inherit; font: inherit;
+  text-align: center; cursor: text;
+}
+.times .custom input[type="number"]:focus-visible { outline: none; border-bottom-style: solid; }
 /* ---------- The reel ---------- */
 .reel { position: relative; height: 190px; margin: 44px 0 32px; background: #0c281e; overflow: hidden; }
 .reel::before, .reel::after { /* the arrows in the middle */
@@ -65,12 +84,25 @@ input { border: 1px solid #7d9387; background: white; color: var(--ink); padding
 .reel::before { top: 0; border-top: 18px solid white; border-bottom: 0; }
 .reel::after { bottom: 0; border-bottom: 18px solid white; border-top: 0; }
 .strip { position: absolute; left: 50%; top: 22px; display: flex; gap: var(--gap); will-change: transform; }
+
 .tile {
   flex: none; width: var(--tile); height: 146px; padding: 14px; border-radius: 12px;
-  display: flex; align-items: end; color: #14261d;
-  font-size: 22px; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; overflow-wrap: anywhere; overflow: hidden;
+  display: flex; align-items: end; color: var(--ink);
+  font-size: 22px; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em;
+  overflow-wrap: break-word; overflow: hidden;
   transition: opacity 0.3s, transform 0.3s;
 }
+.tile.long-name { font-size: 18px; } /* script.js adds this for words like "Phasmophobia" */
+
+/* Tiles with a picture: white text, and a dark fade at the bottom so it stays readable */
+.tile.has-image {
+  background-size: cover;
+  background-position: center;
+  color: white;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+  box-shadow: inset 0 -70px 50px -20px rgba(0, 0, 0, 0.7);
+}
+
 .reel.done .tile { opacity: 0.3; }
 .reel.done .tile.won { opacity: 1; transform: scale(1.06); }
 
@@ -102,7 +134,8 @@ input { border: 1px solid #7d9387; background: white; color: var(--ink); padding
 .remove { background: transparent; color: #9a3324; padding: 0 12px; }
 .remove:hover { background: #f6dfda; }
 
-form { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr auto; gap: 14px; align-items: end; margin-top: 16px; }
+/* ---------- Add a game ---------- */
+form { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr auto; gap: 14px; align-items: end; margin: 16px 0 48px; }
 form label { display: grid; gap: 6px; font-weight: 600; }
 
 /* ---------- Small messages ---------- */
@@ -110,11 +143,16 @@ form label { display: grid; gap: 6px; font-weight: 600; }
 .toast span { padding: 10px 14px 10px 0; }
 .toast button { background: transparent; color: var(--light); }
 
+.credit { text-align: center; padding: 24px; font-size: 14px; color: var(--soft); }
+
+/* ---------- Small screens ---------- */
 @media (max-width: 720px) {
   .picker { padding: 36px 0; }
   .choices > .choice { flex: 1 1 100%; }
   .stepper { width: max-content; }
-  .times label { flex: 1; }
+  /* Five time buttons don't fit in one row on a phone: 3 on top, 2 below */
+  .times { flex-wrap: wrap; }
+  .times label { flex: 1 1 30%; }
   .times span { padding: 0 4px; font-size: 16px; }
   .actions, .main { flex: 1; }
   #list li { gap: 8px; }
@@ -124,13 +162,7 @@ form label { display: grid; gap: 6px; font-weight: 600; }
   .wide, form button { grid-column: 1 / -1; }
 }
 
-
-.tile.has-image {
-  background-size: cover;
-  background-position: center;
-  color: white;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
-  box-shadow: inset 0 -70px 50px -20px rgba(0, 0, 0, 0.7);
+/* People who turn off animations in their settings don't get the tile zoom either */
+@media (prefers-reduced-motion: reduce) {
+  .tile { transition: none; }
 }
-
-.credit { text-align: center; padding: 24px; font-size: 14px; opacity: 0.7; }
